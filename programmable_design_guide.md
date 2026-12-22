@@ -36,7 +36,7 @@ These filters evaluate how the ligand fits into the protein environment. They ar
 *   **`posebusters_local`**: Uses the PoseBusters suite to check for physical realism, including bond strain and proper intermolecular distances.
 *   **`validity3d_local`**: A data-driven check that compares bond lengths, angles, and torsions against a reference dataset of high-quality ligands.
     *   **Requirement**: You must provide a path to reference ligands via `reference_mols_validity3d: path/to/mols.sdf` in your config.
-*   **`interactions_local`**: Mandates that the ligand forms specific desired contacts with protein residues (requires a constraints file).
+*   **`interactions_local`**: Mandates that the ligand forms specific desired contacts with protein residues (option to provide a constraints file).
 
 ---
 
@@ -77,51 +77,44 @@ These parameters define the target size of the generated ligands.
 ### 6. Example Configuration Snippet
 
 ```yaml
-verbose: true  # Enables detailed DEBUG logs
-
+checkpoint: checkpoints/lddm.ckpt
+protein: <path-to-protein.pdb>
+ligand: <path-to-ligand.sdf>
+starting_fragments: <path-to-fragments.sdf>  # Option to provide starting fragments
+output: <output-path-prefix>  # e.g. /my/path/prefix_
+verbose: true  # Can set to false if you don't want additional logging
+seed: 42
 sampling_params:
-  molecule_size: "uniform_25_35"
   batch_size: 16
-
+  n_steps: 100
+  molecule_size: uniform_42_50
 itergen_params:
-  n_samples_per_iter: 128
-  max_sampling_iter: 10
-  
-  # Global filter for connectivity and validity
+  n_samples_per_iter: 64
+  max_sampling_iter: 15
   filtering_criterion_global: basic_filter
-  
-  # Local filters for the protein pocket
-  local_filtering_evaluators:
-    - validity3d_local
-    - clashes_local
-    - interactions_local
-    
-  # Interaction setup
-  interactions: [UHB, HBAcceptor, HBDonor, Hydrophobic]
-  frag_filtering_constraints_path: configs/controlled_generation/constraints.json
-  reference_mols_validity3d: examples/reference_ligands.sdf
+  adaptive_thresholds_global: {}
+  fragment_filtering_criterion: basic_filter
+  local_filtering_evaluators: [posebusters_local, validity3d_local, clashes_local, interactions_local]  # Can get rid of the options here that you don't want. Interactions local must be used if providing a constraints file
+  frag_filtering_constraints_path: <path-to-constraints.json>
+  reference_mols_validity3d: data/validity3d/ligands.sdf  # Needed if using validity3d_local filter above
+  pb_conf: mol_fast
+  pb_conf_local: mol_fast
+  filter_results: true
+  filtering_criterion_final: filter_results
+  interactions: [UHB, HBAcceptor, HBDonor]  # Can modify these
+  reduce: reduce
 ```
 
 ---
 
 ### 7. Running the Generation
 
-Execute the script from the project root. Ensure your environment is correctly set up so `lddm` is in your `PYTHONPATH`.
+Execute the script from the project root.
 
 ```bash
-export PYTHONPATH=$PYTHONPATH:.
-python scripts/generate_programmable_design.py \
-    configs/controlled_generation/your_config.yml \
-    --protein examples/protein.pdb \
-    --ligand examples/ref_ligand.sdf \
-    --output results/output_prefix \
-    --verbose
+# Run the script and output logs to a log file
+python -u scripts/generate_programmable_design.py 2>&1 | tee -a <output-logs-filepath.log> 
 ```
-
-#### Key Flags:
-*   **`--verbose`**: Sets logging to `DEBUG`. Always use this when debugging "No molecules passed selection" errors to see exactly which filter is rejecting candidates.
-*   **`--starting_fragments`**: Provide a SMILES string or a path to an SDF to start the design from a specific piece.
-*   **`--save_all`**: Saves the full history of fragments and intermediate molecules in a `_steps` folder.
 
 ---
 
@@ -131,5 +124,4 @@ python scripts/generate_programmable_design.py \
     1. Check logs (run with `--verbose`).
     2. Increase `n_samples_per_iter`.
     3. Relax strict filters like `posebusters_local` or `clashes_local` to see if the model can find any solution at all.
-*   **"medchem.connected: False"**: If starting with two fragments, the model is failing to bridge them. Check if the fragments are physically too far apart in the pocket.
-*   **"validity3d_local" errors**: Ensure the `reference_mols_validity3d` path in your YAML points to a valid SDF file.
+*   **"medchem.connected: False"**: Means the model is generating disconnected molecules
