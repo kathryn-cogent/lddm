@@ -169,6 +169,8 @@ Estimated runtime: **about 45 seconds on the H100** or **about 5 minutes 30 seco
 
 ### Programmable design
 
+For a detailed guide on available parameters and search strategies, see [programmable_design_guide.md](programmable_design_guide.md).
+
 ```bash
 python scripts/generate_programmable_design.py configs/controlled_generation/programmable_design.yml
 ```
